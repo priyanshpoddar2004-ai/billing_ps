@@ -29,7 +29,9 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Android scaffolding (keeps existing lib/ and test/)
-        run: flutter create . --platforms=android --org com.prahladstores --project-name prahlad_pos
+        run: |
+          flutter create . --platforms=android --org com.prahladstores --project-name prahlad_pos
+          rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
