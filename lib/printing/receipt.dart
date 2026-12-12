@@ -7,7 +7,7 @@ class ReceiptLine {
   final String unit;
   final int qtyMilli;
   final int ratePaise;
-  final int amountPaise; // taxable amount after discount
+  final int amountPaise; // quantity x rate, before any bill discount
   const ReceiptLine(this.name, this.unit, this.qtyMilli, this.ratePaise, this.amountPaise);
 }
 
@@ -18,10 +18,7 @@ class ReceiptData {
   final String invoiceNo;
   final String dateTime;
   final List<ReceiptLine> lines;
-  final int taxable;
-  final int cgst;
-  final int sgst;
-  final int igst;
+  final int discountPaise;
   final int roundOff;
   final int grandTotal;
   final bool duplicate;
@@ -32,11 +29,8 @@ class ReceiptData {
     required this.invoiceNo,
     required this.dateTime,
     required this.lines,
-    required this.taxable,
-    required this.cgst,
-    required this.sgst,
-    required this.igst,
-    required this.roundOff,
+    this.discountPaise = 0,
+    this.roundOff = 0,
     required this.grandTotal,
     this.duplicate = false,
   });
@@ -57,13 +51,14 @@ String _twoCol(String left, String right, int w) {
 }
 
 /// Plain-text receipt, wrapped for a 58 mm (32 columns) or 80 mm (48 columns) printer.
+/// Prices include GST, so the bill shows a simple total with no tax split.
 List<String> receiptLines(ReceiptData r, {int width = 32}) {
   final rule = '-' * width;
   final out = <String>[
     _center(r.shopName, width),
     _center(r.address, width),
     if (r.gstin.isNotEmpty) _center('GSTIN ${r.gstin}', width),
-    _center('TAX INVOICE', width),
+    _center('INVOICE', width),
     if (r.duplicate) _center('*** DUPLICATE COPY ***', width),
     rule,
     _twoCol('No: ${r.invoiceNo}', '', width),
@@ -75,15 +70,10 @@ List<String> receiptLines(ReceiptData r, {int width = 32}) {
     out.add(_twoCol('  ${formatQty(l.qtyMilli)} ${l.unit} x ${formatMoney(l.ratePaise)}', formatMoney(l.amountPaise), width));
   }
   out.add(rule);
-  out.add(_twoCol('Taxable', formatMoney(r.taxable), width));
-  if (r.igst > 0) {
-    out.add(_twoCol('IGST', formatMoney(r.igst), width));
-  } else {
-    out.add(_twoCol('CGST', formatMoney(r.cgst), width));
-    out.add(_twoCol('SGST', formatMoney(r.sgst), width));
-  }
+  if (r.discountPaise > 0) out.add(_twoCol('Discount', '-${formatMoney(r.discountPaise)}', width));
   if (r.roundOff != 0) out.add(_twoCol('Round off', formatMoney(r.roundOff), width));
   out.add(_twoCol('TOTAL', formatMoney(r.grandTotal), width));
+  out.add(_center('All prices include GST', width));
   out.add(rule);
   out.add(_center('Thank you. Visit again.', width));
   return out;
