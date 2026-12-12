@@ -136,4 +136,61 @@ void main() {
     await db.execute("INSERT INTO settings VALUES ('invoice_number_format','{outlet}{device}/{fy}/{serial:5}')");
     expect(await sell(db), 'A2/2627/00001');
   });
+
+  test('price can be changed per line and is stored on the invoice line', () async {
+    final db = await makeDb();
+    // 6100 is within Priya's 3% limit against the list price of 6200; 6500 is above list.
+    for (final rate in [6100, 6500]) {
+      final total = computeInvoice([LineIn(qtyMilli: 10000, ratePaise: rate, gstRateBp: 1800)]).grandTotal;
+      await finalizeInvoice(db,
+          deviceId: 'd1',
+          employeeId: 'e1',
+          items: [SaleItem('tmt12', 10000, ratePaise: rate)],
+          payments: [PaymentIn('CASH', total)],
+          now: DateTime(2026, 12, 6));
+    }
+    final rows = await db.rawQuery('SELECT rate_paise FROM invoice_line ORDER BY rowid');
+    expect(rows.map((r) => r['rate_paise']).toList(), [6100, 6500]);
+  });
+
+  test('a price cut beyond the employee limit is refused and nothing is saved', () async {
+    final db = await makeDb();
+    final total = computeInvoice([const LineIn(qtyMilli: 10000, ratePaise: 6000, gstRateBp: 1800)]).grandTotal;
+    await expectLater(
+        finalizeInvoice(db,
+            deviceId: 'd1',
+            employeeId: 'e1',
+            items: [const SaleItem('tmt12', 10000, ratePaise: 6000)],
+            payments: [PaymentIn('CASH', total)]),
+        throwsA(isA<BillingException>()));
+    expect(await count(db, 'SELECT COUNT(*) FROM invoice'), 0);
+    expect(await sell(db), 'A2T/2627/000001');
+  });
+
+  test('price cut and bill discount are limited together', () async {
+    final db = await makeDb();
+    // 2% price cut plus 2% bill discount is about 4%, above the 3% limit.
+    final total = computeInvoice([const LineIn(qtyMilli: 10000, ratePaise: 6076, gstRateBp: 1800)], discountBp: 200).grandTotal;
+    await expectLater(
+        finalizeInvoice(db,
+            deviceId: 'd1',
+            employeeId: 'e1',
+            items: [const SaleItem('tmt12', 10000, ratePaise: 6076)],
+            payments: [PaymentIn('CASH', total)],
+            discountBp: 200),
+        throwsA(isA<BillingException>()));
+  });
+
+  test('GST-inclusive pricing: the entered price is the final price', () async {
+    final db = await makeDb();
+    await db.execute("INSERT INTO settings VALUES ('price_includes_gst','1')");
+    await finalizeInvoice(db,
+        deviceId: 'd1',
+        employeeId: 'e1',
+        items: [const SaleItem('tmt12', 10000)],
+        payments: [const PaymentIn('CASH', 62000)],
+        now: DateTime(2026, 12, 6));
+    final r = (await db.rawQuery('SELECT taxable_paise, cgst_paise, sgst_paise, grand_total_paise FROM invoice')).first;
+    expect([r['taxable_paise'], r['cgst_paise'], r['sgst_paise'], r['grand_total_paise']], [52542, 4729, 4729, 62000]);
+  });
 }

@@ -7,13 +7,10 @@ ReceiptData sample({bool dup = false}) => ReceiptData(
       address: 'Begunia More, Barakar',
       invoiceNo: 'A2T/2627/000123',
       dateTime: '2026-12-09 23:10',
-      lines: const [ReceiptLine('TMT Bar 12 mm', 'kg', 100000, 6200, 601400)],
-      taxable: 601400,
-      cgst: 54126,
-      sgst: 54126,
-      igst: 0,
-      roundOff: 48,
-      grandTotal: 709700,
+      lines: const [ReceiptLine('Local TMT 12 mm', 'kg', 100000, 6200, 620000)],
+      discountPaise: 18600,
+      roundOff: 0,
+      grandTotal: 601400,
       duplicate: dup,
     );
 
@@ -27,7 +24,12 @@ void main() {
     expect(parseQtyMilli('abc'), isNull);
   });
 
-  test('formatting', () {
+  test('money parsing and formatting', () {
+    expect(parseMoneyPaise('62'), 6200);
+    expect(parseMoneyPaise('62.5'), 6250);
+    expect(parseMoneyPaise('0'), 0);
+    expect(parseMoneyPaise('-1'), isNull);
+    expect(parseMoneyPaise('1.234'), isNull);
     expect(formatQty(12500), '12.5');
     expect(formatQty(2000), '2');
     expect(formatQty(250), '0.25');
@@ -36,12 +38,15 @@ void main() {
     expect(formatMoney(-48), '-0.48');
   });
 
-  test('receipt fits both paper widths and shows the total', () {
+  test('receipt fits both paper widths, shows a simple total and no tax split', () {
     for (final w in [32, 48]) {
       final lines = receiptLines(sample(), width: w);
       expect(lines.every((l) => l.length <= w), isTrue, reason: 'width $w');
-      expect(lines.any((l) => l.startsWith('TOTAL') && l.endsWith('7097.00')), isTrue);
+      expect(lines.any((l) => l.startsWith('TOTAL') && l.endsWith('6014.00')), isTrue);
+      expect(lines.any((l) => l.startsWith('Discount') && l.endsWith('-186.00')), isTrue);
       expect(lines.any((l) => l.contains('A2T/2627/000123')), isTrue);
+      final text = lines.join('\n');
+      expect(text.contains('CGST') || text.contains('SGST') || text.contains('IGST') || text.contains('Taxable'), isFalse);
     }
   });
 
