@@ -9,7 +9,8 @@ import 'ui/billing_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final db = await openLocalDb(databaseFactory, p.join(await getDatabasesPath(), 'pos.db'));
+  // pos2.db: a fresh database that includes the category tables (the first build used pos.db).
+  final db = await openLocalDb(databaseFactory, p.join(await getDatabasesPath(), 'pos2.db'));
   final ctx = await seedDemoIfEmpty(db);
   runApp(PosApp(db: db, ctx: ctx));
 }
@@ -23,7 +24,17 @@ class PosApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Prahlad Stores POS',
-      theme: ThemeData(colorSchemeSeed: const Color(0xFFB83C0A), useMaterial3: true),
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: brandBlue).copyWith(secondary: brandAmber),
+        scaffoldBackgroundColor: const Color(0xFFF1F4FA),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: brandBlue,
+          surfaceTintColor: Colors.white,
+        ),
+      ),
       home: BillingScreen(db: db, ctx: ctx),
     );
   }
