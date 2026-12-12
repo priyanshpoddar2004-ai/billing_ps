@@ -23,3 +23,10 @@ String formatMoney(int paise) {
   final s = '${a ~/ 100}.${(a % 100).toString().padLeft(2, '0')}';
   return neg ? '-$s' : s;
 }
+
+/// Parses an amount typed in rupees ("62", "62.5", "1250.75") into paise. Zero is allowed.
+int? parseMoneyPaise(String text) {
+  final m = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$').firstMatch(text.trim());
+  if (m == null) return null;
+  return int.parse(m.group(1)!) * 100 + int.parse((m.group(2) ?? '0').padRight(2, '0'));
+}
