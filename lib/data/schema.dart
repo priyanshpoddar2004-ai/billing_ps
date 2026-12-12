@@ -1,5 +1,5 @@
 // Local (SQLite) schema. Money = integer paise, quantity = integer milli-units.
-// Mirrors reference_python/db/schema.sql, which is covered by tests.
+// Mirrors reference_python/db/schema.sql (which is covered by tests) plus the category tables.
 const List<String> localSchema = [
   '''CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)''',
   '''CREATE TABLE outlet (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, state_code TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)''',
@@ -11,6 +11,8 @@ const List<String> localSchema = [
   conv_milli INTEGER NOT NULL DEFAULT 1000,      -- 1 billed unit = conv_milli/1000 base units
   hsn TEXT NOT NULL, gst_rate_bp INTEGER NOT NULL, -- 1800 = 18.00 percent
   price_paise INTEGER NOT NULL CHECK (price_paise >= 0), active INTEGER NOT NULL DEFAULT 1)''',
+  '''CREATE TABLE category (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, parent_id TEXT REFERENCES category(id), sort_order INTEGER NOT NULL DEFAULT 0)''',
+  '''CREATE TABLE sku_category (sku_id TEXT PRIMARY KEY REFERENCES sku(id), category_id TEXT NOT NULL REFERENCES category(id))''',
   '''CREATE TABLE invoice_series (
   device_id TEXT NOT NULL REFERENCES device(id), doc_type TEXT NOT NULL, fy TEXT NOT NULL,
   last_serial INTEGER NOT NULL DEFAULT 0 CHECK (last_serial >= 0),

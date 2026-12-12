@@ -9,7 +9,10 @@ import '../core/tax.dart';
 class SaleItem {
   final String skuId;
   final int qtyMilli;
-  const SaleItem(this.skuId, this.qtyMilli);
+  /// Selling price per unit in paise. Null means the list price. A lower price counts as a discount
+  /// and is held to the employee's discount limit.
+  final int? ratePaise;
+  const SaleItem(this.skuId, this.qtyMilli, {this.ratePaise});
 }
 
 class PaymentIn {
@@ -64,7 +67,8 @@ Future<String> finalizeInvoice(
 
     final emp = await txn.rawQuery('SELECT max_discount_bp FROM employee WHERE id = ?', [employeeId]);
     if (emp.isEmpty) throw const BillingException('unknown employee');
-    if (discountBp > (emp.first['max_discount_bp'] as int)) {
+    final maxBp = emp.first['max_discount_bp'] as int;
+    if (discountBp > maxBp) {
       throw const BillingException("discount above this employee's limit");
     }
     if (items.isEmpty) throw const BillingException('no items');
@@ -72,7 +76,11 @@ Future<String> finalizeInvoice(
     final fmtRows = await txn.rawQuery("SELECT value FROM settings WHERE key = 'invoice_number_format'");
     final fmt = fmtRows.isEmpty ? defaultInvoiceFormat : fmtRows.first['value'] as String;
 
+    final inclRows = await txn.rawQuery("SELECT value FROM settings WHERE key = 'price_includes_gst'");
+    final inclusive = inclRows.isNotEmpty && inclRows.first['value'] == '1';
+
     final skus = <Map<String, Object?>>[];
+    final rates = <int>[];
     final linesIn = <LineIn>[];
     for (final it in items) {
       final r = await txn.rawQuery(
@@ -81,14 +89,19 @@ Future<String> finalizeInvoice(
       if (r.isEmpty || r.first['active'] != 1) {
         throw BillingException('unknown or inactive sku ${it.skuId}');
       }
+      final list = r.first['price_paise'] as int;
+      final rate = it.ratePaise ?? list;
+      if (rate < 0) throw const BillingException('price cannot be negative');
+      // Price cut plus bill discount together may not exceed the employee's limit (integer maths).
+      if (rate * (10000 - discountBp) < list * (10000 - maxBp)) {
+        throw const BillingException("price or discount is below this employee's limit");
+      }
       skus.add(r.first);
-      linesIn.add(LineIn(
-          qtyMilli: it.qtyMilli,
-          ratePaise: r.first['price_paise'] as int,
-          gstRateBp: r.first['gst_rate_bp'] as int));
+      rates.add(rate);
+      linesIn.add(LineIn(qtyMilli: it.qtyMilli, ratePaise: rate, gstRateBp: r.first['gst_rate_bp'] as int));
     }
 
-    final inv = computeInvoice(linesIn, supply: supply, discountBp: discountBp);
+    final inv = computeInvoice(linesIn, supply: supply, discountBp: discountBp, taxInclusive: inclusive);
     final paid = payments.fold<int>(0, (a, p) => a + p.paise);
     if (paid != inv.grandTotal) {
       throw const BillingException('payments must equal the invoice total');
@@ -140,7 +153,7 @@ Future<String> finalizeInvoice(
         'unit_snapshot': sku['unit'],
         'hsn': sku['hsn'],
         'qty_milli': items[i].qtyMilli,
-        'rate_paise': sku['price_paise'],
+        'rate_paise': rates[i],
         'gst_rate_bp': sku['gst_rate_bp'],
         'discount_paise': lo.discount,
         'taxable_paise': lo.taxable,
